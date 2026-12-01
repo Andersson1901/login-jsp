@@ -2,6 +2,7 @@
 package repositorio;
 import conexion.ConexionBD;
 import modelo.Consulta;
+import modelo.MejorVendedor;
 import modelo.Pagina;
 import modelo.ReporteVentas;
 import modelo.ReporteVentas.Punto;
@@ -18,6 +19,8 @@ public class ReporteRepositoryJDBC implements ReporteRepository {
     static final String CLIENTES="SELECT c.nombres_razon_social, COUNT(*), SUM(v.total) FROM venta v JOIN clientes c ON c.id_cliente=v.id_cliente WHERE v.estado='EMITIDA' AND DATE(v.fecha) BETWEEN ? AND ?%s GROUP BY c.id_cliente,c.nombres_razon_social ORDER BY SUM(v.total) DESC,c.nombres_razon_social LIMIT 10";
     static final String VENTAS="SELECT v.nro_venta, v.fecha, c.nombres_razon_social, u.usuario, v.estado, v.subtotal, v.igv, v.total FROM venta v JOIN clientes c ON c.id_cliente=v.id_cliente JOIN usuarios u ON u.id_usuario=v.id_usuario WHERE DATE(v.fecha) BETWEEN ? AND ?%s ORDER BY v.fecha DESC,v.id_venta DESC LIMIT 5000";
     static final String PEDIDOS="SELECT s.nro_solped, s.fecha, c.nombres_razon_social, u.usuario, s.estado, (SELECT COALESCE(SUM(d.subtotal),0) FROM solped_detalle d WHERE d.id_solped=s.id_solped) FROM solped s JOIN clientes c ON c.id_cliente=s.id_cliente JOIN usuarios u ON u.id_usuario=s.id_usuario WHERE DATE(s.fecha) BETWEEN ? AND ?%s ORDER BY s.fecha DESC,s.id_solped DESC LIMIT 5000";
+    // El importe es el mismo que suma el reporte (total con IGV); si empatan, gana quien tiene más ventas y luego el usuario.
+    static final String MEJOR="SELECT u.id_usuario, u.nombres, u.apellidos, u.usuario, COUNT(*), SUM(v.total) FROM venta v JOIN usuarios u ON u.id_usuario=v.id_usuario WHERE v.estado='EMITIDA' AND DATE(v.fecha) BETWEEN ? AND ? GROUP BY u.id_usuario,u.nombres,u.apellidos,u.usuario ORDER BY SUM(v.total) DESC,COUNT(*) DESC,u.usuario LIMIT 1";
 
     // Detalle paginado: mismo rango y vendedor que el reporte, sin el tope fijo de 5000 del Excel.
     static final String VENTAS_BASE="SELECT v.nro_venta, v.fecha, c.nombres_razon_social, u.usuario, v.estado, v.subtotal, v.igv, v.total FROM venta v JOIN clientes c ON c.id_cliente=v.id_cliente JOIN usuarios u ON u.id_usuario=v.id_usuario";
@@ -29,6 +32,14 @@ public class ReporteRepositoryJDBC implements ReporteRepository {
         String filtro="DATE("+alias+".fecha) BETWEEN ? AND ?"+(vendedor==null?"":" AND "+alias+".id_usuario=?");
         java.sql.Date d=java.sql.Date.valueOf(desde),h=java.sql.Date.valueOf(hasta);
         return new Paginador(base,columnas,alias+".fecha DESC,"+idDetalle+" DESC",idDetalle).fijo(filtro,vendedor==null?new Object[]{d,h}:new Object[]{d,h,vendedor});
+    }
+    @Override public MejorVendedor mejorVendedor(LocalDate desde,LocalDate hasta) throws SQLException {
+        try(Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement(MEJOR)) {
+            p.setDate(1,java.sql.Date.valueOf(desde)); p.setDate(2,java.sql.Date.valueOf(hasta));
+            try(ResultSet r=p.executeQuery()) {
+                return r.next() ? new MejorVendedor(r.getInt(1),r.getString(2)+" "+r.getString(3)+" ("+r.getString(4)+")",r.getInt(5),r.getBigDecimal(6)) : null;
+            }
+        }
     }
     @Override public Pagina<Object[]> ventasDetalle(Integer idVendedor,LocalDate desde,LocalDate hasta,Consulta consulta) throws SQLException {
         return detalle(VENTAS_BASE,COLUMNAS_VENTAS,"v","v.id_venta",idVendedor,desde,hasta).buscar(consulta,r -> new Object[]{r.getString(1),r.getString(2),r.getString(3),r.getString(4),r.getString(5),r.getBigDecimal(6),r.getBigDecimal(7),r.getBigDecimal(8)});

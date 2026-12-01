@@ -140,3 +140,20 @@ SELECT CONCAT('PRB-',LPAD(seq,5,'0')),CONCAT('Producto de prueba ',seq),'prueba'
 Prueba automatizada: `python3 herramientas/verificar.py --bd` ejecuta también PruebasPaginacion. La primera parte no usa la base; la segunda crea 120 productos de prueba, comprueba el tope, las páginas, el orden y los filtros, y los elimina al terminar. `java -cp build/verificacion PruebasPaginacion --sin-bd` ejecuta solo la primera parte.
 
 Límites: los formularios de pedido siguen cargando todos los clientes y productos en sus listas desplegables; los productos no se separan por negocio; los filtros `LIKE '%valor%'` no usan índices, y lo que acota su costo es el tope de filas traídas; el total que se muestra llega como máximo al tope elegido.
+
+## Etapa 11: Nueva venta, reporte semanal en Excel o PDF y mejores vendedores
+Ejecuta una sola vez `sql/08_reporte_semanal.sql` (índice) y vuelve a desplegar.
+
+- Ventas: aparece un solo selector «Filas traídas» y los botones «Nueva venta» y «Convertir una SOLPED aprobada».
+- Nueva venta: elige un cliente activo, agrega dos productos y pulsa «Registrar venta». Pide confirmar, abre el detalle de una venta EMITIDA, baja el stock y la SOLPED creada figura como ATENDIDA. La venta queda a nombre del usuario que la registró.
+- Nueva venta sin stock: pide más unidades que el stock. Muestra «Stock insuficiente…» y avisa que la solicitud quedó guardada en SOLPED; allí figura APROBADA y se puede convertir cuando haya stock o anular (una SOLPED aprobada ya no se edita).
+- Un comprador (rol CLIENTE) sigue sin acceso a `/ventas` ni a `/solped` (403).
+- Reportes, semana: «Esta semana» pone de lunes a hoy y «Semana pasada» de lunes a domingo, sin tener que completar las fechas. «Descargar PDF» y «Descargar Excel» entregan el rango que se ve en pantalla.
+- PDF: abre en A4 horizontal, con el título y las secciones Resumen, Ventas por día, Productos, Clientes, Ventas y Pedidos; las tildes y la ñ se leen bien y los importes coinciden con la pantalla. Con más de 500 filas en una tabla se corta y lo avisa; el Excel sigue completo.
+- Mejores vendedores (ADMIN o DUENO): las tarjetas «del mes» y «de hoy» muestran nombre, cantidad de ventas e importe. Anula una venta del primero y recarga: sus cifras bajan, las anuladas no cuentan.
+- Filtro: elige «Mejor vendedor del mes»; las fechas pasan al 1.° del mes hasta hoy, un aviso dice quién es y las tablas, gráficos y descargas muestran solo sus ventas. Haz lo mismo con «de hoy». Si hoy no hay ventas, se avisa y no se muestra la tienda completa. Con una semana elegida, las fechas son las de la semana.
+- VENDEDOR: no ve las tarjetas ni las opciones de mejor vendedor y sigue viendo solo lo suyo.
+
+Prueba automatizada: `python3 herramientas/verificar.py --bd` ejecuta `PruebasReporte`, que ahora incluye el PDF, la semana, el mejor vendedor frente a los ingresos que calcula el reporte y la venta sin stock. `java -cp build/verificacion PruebasReporte --sin-bd` ejecuta solo el PDF, el Excel, el modelo y la semana.
+
+Límites: el PDF corta cada tabla en 500 filas; «hoy» y «semana» usan la zona horaria -05:00 como el resto del reporte; el índice del script 08 no se midió en MariaDB.

@@ -29,12 +29,12 @@ public class VentaServlet extends HttpServlet {
         try {
             String accion=Web.texto(request,"accion",20);
             request.setAttribute("ruta",ruta);
-            if(("/solped".equals(ruta) && Set.of("nuevo","editar").contains(accion)) || ("/ventas".equals(ruta) && "editar".equals(accion))) {
-                boolean esVenta="/ventas".equals(ruta); Object registro;
+            if(("/solped".equals(ruta) && Set.of("nuevo","editar").contains(accion)) || ("/ventas".equals(ruta) && Set.of("editar","nueva").contains(accion))) {
+                boolean nueva="nueva".equals(accion), esVenta="/ventas".equals(ruta) && !nueva; Object registro;
                 if(esVenta) registro=ventas.buscarPorId(Web.id(request,"id"));
-                else registro="nuevo".equals(accion)?new Solped():solicitudes.buscarPorId(Web.id(request,"id"));
+                else registro="nuevo".equals(accion) || nueva?new Solped():solicitudes.buscarPorId(Web.id(request,"id"));
                 if(registro==null) throw new IllegalArgumentException("El registro no existe.");
-                request.setAttribute("esVenta",esVenta); request.setAttribute("registro",registro);
+                request.setAttribute("esVenta",esVenta); request.setAttribute("nuevaVenta",nueva); request.setAttribute("registro",registro);
                 request.setAttribute("clientes",clientes.listar()); request.setAttribute("productos",productos.listar());
                 ver(request,response,"pedido_formulario.jsp");
             } else if(("/solped".equals(ruta) || "/ventas".equals(ruta)) && "ver".equals(accion)) {
@@ -86,6 +86,7 @@ public class VentaServlet extends HttpServlet {
                     break;
                 case "/ventas":
                     if("convertir".equals(accion)) destino="/ventas?accion=ver&id="+ventas.crearDesdeSolped(Web.id(request,"id"),usuario);
+                    else if("vender".equals(accion)) destino="/ventas?accion=ver&id="+vender(request,usuario);
                     else if("guardar".equals(accion)) {
                         Venta v=new Venta(); v.setIdVenta(Web.id(request,"id")); v.setDetalles(detalles(request)); ventas.actualizar(v); destino="/ventas?accion=ver&id="+v.getIdVenta();
                     } else if("anular".equals(accion)) ventas.anular(Web.id(request,"id"));
@@ -123,6 +124,14 @@ public class VentaServlet extends HttpServlet {
             Web.mensaje(request,e.getErrorCode()==1062?"La operación ya fue registrada. Solo se permite una venta por SOLPED, un comprobante y una guía por venta.":"No se pudo completar la operación. No se guardaron cambios; revisa los datos e intenta nuevamente.");
         }
         response.sendRedirect(request.getContextPath()+destino);
+    }
+    // Venta directa del vendedor: usa las mismas operaciones y reglas que SOLPED, aprobación y conversión.
+    private int vender(HttpServletRequest request,int usuario) throws SQLException {
+        Solped s=new Solped(); s.setIdCliente(Web.id(request,"idCliente")); s.setIdUsuario(usuario);
+        s.setObservacion(Web.texto(request,"observacion",500)); s.setDetalles(detalles(request));
+        solicitudes.guardar(s);
+        try { solicitudes.cambiarEstado(s.getIdSolped(),"APROBADA"); return ventas.crearDesdeSolped(s.getIdSolped(),usuario); }
+        catch(IllegalArgumentException e) { throw new IllegalArgumentException(e.getMessage()+" La solicitud "+s.getNroSolped()+" quedó guardada en SOLPED."); }
     }
     private int idOpcional(HttpServletRequest request) { return Web.texto(request,"id",10).isEmpty()?0:Web.id(request,"id"); }
     private List<Detalle> detalles(HttpServletRequest request) {

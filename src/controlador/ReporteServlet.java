@@ -1,5 +1,6 @@
 // Autor: Rodriguez Alvarado Andersson Eduardo
 package controlador;
+import modelo.MejorVendedor;
 import modelo.ReporteVentas;
 import modelo.ReporteVentas.Punto;
 import modelo.Usuario;
@@ -8,23 +9,26 @@ import repositorio.Repositorios;
 import repositorio.UsuarioRepository;
 import util.Excel;
 import util.Paginacion;
+import util.Pdf;
 import util.Web;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.DayOfWeek;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import javax.servlet.*;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.*;
 
-// Reporte de ventas y pedidos. El VENDEDOR solo ve lo suyo; ADMIN y DUENO eligen un vendedor o toda la tienda.
+// Reporte de ventas y pedidos. El VENDEDOR solo ve lo suyo; ADMIN y DUENO eligen un vendedor, toda la tienda o al mejor vendedor del mes o de hoy.
 @WebServlet("/reportes")
 public class ReporteServlet extends HttpServlet {
-    private static final int MAXIMO_DIAS = 366;
-    private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    private static final int MAXIMO_DIAS = 366, FILAS_PDF = 500;
+    private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", PDF = "application/pdf";
     private final ReporteRepository reportes = Repositorios.reportes();
     private final UsuarioRepository usuarios = Repositorios.usuarios();
 
@@ -35,12 +39,28 @@ public class ReporteServlet extends HttpServlet {
         LocalDate desde = hoy.minusDays(29), hasta = hoy;
         Integer vendedor = elige ? null : (Integer) sesion.getAttribute("idUsuario");
         try {
-            if (elige) request.setAttribute("vendedores",vendedores()); // el selector se muestra aunque haya un error de fechas
+            MejorVendedor mejorMes = null, mejorHoy = null;
+            if (elige) { // el selector y las tarjetas se muestran aunque haya un error de fechas
+                request.setAttribute("vendedores",vendedores());
+                mejorMes = reportes.mejorVendedor(hoy.withDayOfMonth(1),hoy); mejorHoy = reportes.mejorVendedor(hoy,hoy);
+                request.setAttribute("mejorMes",mejorMes); request.setAttribute("mejorHoy",mejorHoy);
+            }
+            String filtro = elige ? Web.texto(request,"vendedor",10) : "", semana = Web.texto(request,"semana",10);
             if (!Web.texto(request,"desde",10).isEmpty()) desde = fecha(Web.texto(request,"desde",10));
             if (!Web.texto(request,"hasta",10).isEmpty()) hasta = fecha(Web.texto(request,"hasta",10));
+            // «Esta semana» va de lunes a hoy y «Semana pasada» de lunes a domingo; ganan sobre las fechas escritas.
+            boolean conSemana = Set.of("actual","pasada").contains(semana), mes = "mes".equals(filtro);
+            if (conSemana) { LocalDate[] rango = semana(hoy,semana); desde = rango[0]; hasta = rango[1]; }
+            // «Mejor vendedor» elige al vendedor y, si no se pidió una semana, el periodo con el que se midió (el mes en curso u hoy).
+            if (mes || "hoy".equals(filtro)) {
+                request.setAttribute("filtro",filtro);
+                if (!conSemana) { desde = mes ? hoy.withDayOfMonth(1) : hoy; hasta = hoy; }
+                MejorVendedor mejor = mes ? mejorMes : mejorHoy;
+                if (mejor == null) throw new IllegalArgumentException(mes ? "Este mes aún no hay ventas emitidas." : "Hoy aún no hay ventas emitidas.");
+                vendedor = mejor.getIdUsuario(); request.setAttribute("mejor",mejor);
+            } else if (!filtro.isEmpty()) vendedor = Web.id(request,"vendedor");
             if (desde.isAfter(hasta)) throw new IllegalArgumentException("La fecha inicial no puede ser posterior a la final.");
             if (ChronoUnit.DAYS.between(desde,hasta) >= MAXIMO_DIAS) throw new IllegalArgumentException("El rango máximo es de " + MAXIMO_DIAS + " días.");
-            if (elige && !Web.texto(request,"vendedor",10).isEmpty()) vendedor = Web.id(request,"vendedor");
             request.setAttribute("desde",desde); request.setAttribute("hasta",hasta); request.setAttribute("vendedor",vendedor);
             ReporteVentas reporte = null;
             if (vendedor != null) {
@@ -49,7 +69,8 @@ public class ReporteServlet extends HttpServlet {
                 reporte = reportes.ventas(vendedor,desde,hasta);
                 reporte.setVendedor(u.getNombres() + " " + u.getApellidos() + " (" + u.getUsuario() + ")");
             } else reporte = reportes.ventas(null,desde,hasta);
-            if ("xlsx".equals(Web.texto(request,"formato",10))) { descargar(response,reporte); return; }
+            String formato = Web.texto(request,"formato",10);
+            if ("xlsx".equals(formato) || "pdf".equals(formato)) { descargar(response,reporte,formato); return; }
             request.setAttribute("ventasPagina",reportes.ventasDetalle(vendedor,desde,hasta,Paginacion.consulta(request,"v_")));
             request.setAttribute("pedidosPagina",reportes.pedidosDetalle(vendedor,desde,hasta,Paginacion.consulta(request,"p_")));
             request.setAttribute("reporte",reporte);
@@ -64,6 +85,12 @@ public class ReporteServlet extends HttpServlet {
         request.getRequestDispatcher("/WEB-INF/vistas/reportes.jsp").forward(request,response);
     }
 
+    // «actual» va del lunes a hoy; «pasada», del lunes al domingo de la semana anterior.
+    public static LocalDate[] semana(LocalDate hoy,String semana) {
+        LocalDate lunes = hoy.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        return "pasada".equals(semana) ? new LocalDate[]{lunes.minusWeeks(1),lunes.minusDays(1)} : new LocalDate[]{lunes,hoy};
+    }
+
     private static LocalDate fecha(String valor) {
         try { return LocalDate.parse(valor); }
         catch (DateTimeParseException e) { throw new IllegalArgumentException("Escribe fechas válidas."); }
@@ -75,8 +102,8 @@ public class ReporteServlet extends HttpServlet {
         return lista;
     }
 
-    // Mismos datos que se ven en pantalla, uno por hoja.
-    private void descargar(HttpServletResponse response,ReporteVentas r) throws IOException {
+    // Mismos datos que se ven en pantalla: una hoja del Excel o una sección del PDF por tabla.
+    private void descargar(HttpServletResponse response,ReporteVentas r,String formato) throws IOException {
         Map<String,List<Object[]>> hojas = new LinkedHashMap<>();
         List<Object[]> resumen = new ArrayList<>();
         resumen.add(new Object[]{"Dato","Valor"});
@@ -102,8 +129,15 @@ public class ReporteServlet extends HttpServlet {
         pedidos.add(new Object[]{"N° SOLPED","Fecha","Cliente","Vendedor","Estado","Subtotal (S/)"});
         pedidos.addAll(r.getPedidos());
         hojas.put("Pedidos",pedidos);
+        String archivo = "reporte-ventas-" + r.getDesde() + "_" + r.getHasta();
+        if ("pdf".equals(formato)) {
+            response.setContentType(PDF);
+            response.setHeader("Content-Disposition","attachment; filename=\"" + archivo + ".pdf\"");
+            Pdf.escribir(response.getOutputStream(),"Reporte de ventas del " + r.getDesde() + " al " + r.getHasta(),hojas,FILAS_PDF);
+            return;
+        }
         response.setContentType(XLSX);
-        response.setHeader("Content-Disposition","attachment; filename=\"reporte-ventas-" + r.getDesde() + "_" + r.getHasta() + ".xlsx\"");
+        response.setHeader("Content-Disposition","attachment; filename=\"" + archivo + ".xlsx\"");
         Excel.escribir(response.getOutputStream(),hojas);
     }
 

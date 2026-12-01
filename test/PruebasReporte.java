@@ -1,8 +1,11 @@
 // Autor: Rodriguez Alvarado Andersson Eduardo
 import modelo.*;
 import repositorio.*;
+import controlador.ReporteServlet;
 import util.Excel;
+import util.Pdf;
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -72,8 +75,40 @@ public class PruebasReporte {
     static void borrarPedido(Solped s) throws Exception {
         Repositorios.solped().cambiarEstado(s.getIdSolped(),"ANULADA"); Repositorios.solped().eliminar(s.getIdSolped());
     }
+    // El PDF debe ser un archivo válido: estructura, tabla de referencias, tildes en WinAnsi, páginas y aviso de corte.
+    static void pdf() throws Exception {
+        Map<String,List<Object[]>> secciones=new LinkedHashMap<>();
+        List<Object[]> resumen=new ArrayList<>(); resumen.add(new Object[]{"Dato","Valor"}); resumen.add(new Object[]{"Ingresos (S/)",new BigDecimal("1234.5")}); resumen.add(new Object[]{"Vendedor","María Núñez (a(b)\\c)"});
+        secciones.put("Resumen",resumen);
+        List<Object[]> ventas=new ArrayList<>(); ventas.add(new Object[]{"N° venta","Total (S/)"});
+        for(int i=1;i<=1200;i++) ventas.add(new Object[]{String.format("V-%06d",i),new BigDecimal("118.00")});
+        secciones.put("Ventas",ventas); secciones.put("Vacía",Collections.singletonList(new Object[]{"A"}));
+        ByteArrayOutputStream salida=new ByteArrayOutputStream(); Pdf.escribir(salida,"Reporte de ventas del 2026-11-23 al 2026-11-29",secciones,500);
+        byte[] datos=salida.toByteArray(); String texto=new String(datos,StandardCharsets.ISO_8859_1);
+        exige(texto.startsWith("%PDF-1.4") && texto.endsWith("%%EOF\n"),"El PDF no tiene cabecera o final válidos");
+        int inicio=texto.lastIndexOf("startxref\n")+10, xref=Integer.parseInt(texto.substring(inicio,texto.indexOf('\n',inicio)));
+        exige(texto.startsWith("xref\n",xref),"startxref no apunta a la tabla de referencias");
+        String[] lineas=texto.substring(xref).split("\n"); int objetos=Integer.parseInt(lineas[1].split(" ")[1]);
+        for(int i=1;i<objetos;i++) exige(texto.startsWith(i+" 0 obj",Integer.parseInt(lineas[2+i].substring(0,10))),"La referencia del objeto "+i+" no apunta a su posición");
+        int paginas=Integer.parseInt(texto.replaceAll("(?s).*/Count (\\d+).*","$1"));
+        exige(paginas>=3 && texto.contains("(P\\341gina "+paginas+" de "+paginas+")"),"Paginación incorrecta: "+paginas+" páginas");
+        exige(texto.contains("Mar\\355a N\\372\\361ez") && texto.contains("a\\(b\\)\\\\c"),"Tildes o paréntesis sin codificar");
+        exige(texto.contains("(Se muestran las primeras 500 de 1200 filas; el Excel trae el detalle completo.)"),"Falta el aviso de corte");
+        exige(texto.contains("(V-000500)") && !texto.contains("(V-000501)"),"El corte de filas no coincide con el tope");
+        exige(texto.contains("(Sin datos en este rango.)") && texto.contains("(1,234.50)"),"Sección vacía o importe mal escrito");
+        System.out.println("PDF: estructura, referencias, tildes, escapes, páginas, corte de filas e importes correctos.");
+    }
+    // «Esta semana» llega hasta hoy y «Semana pasada» es de lunes a domingo, también en lunes y domingo.
+    static void semana() {
+        LocalDate lunes=LocalDate.of(2026,11,30),domingo=LocalDate.of(2026,12,6),miercoles=LocalDate.of(2026,12,2);
+        exige(Arrays.equals(ReporteServlet.semana(lunes,"actual"),new LocalDate[]{lunes,lunes}),"Semana actual en lunes");
+        exige(Arrays.equals(ReporteServlet.semana(miercoles,"actual"),new LocalDate[]{lunes,miercoles}),"Semana actual en miércoles");
+        exige(Arrays.equals(ReporteServlet.semana(domingo,"actual"),new LocalDate[]{lunes,domingo}),"Semana actual en domingo");
+        for(LocalDate dia:List.of(lunes,miercoles,domingo)) exige(Arrays.equals(ReporteServlet.semana(dia,"pasada"),new LocalDate[]{LocalDate.of(2026,11,23),LocalDate.of(2026,11,29)}),"Semana pasada desde "+dia);
+        System.out.println("Semana: actual hasta hoy y pasada de lunes a domingo correctas.");
+    }
     public static void main(String[] args) throws Exception {
-        excel(); modelo();
+        excel(); modelo(); pdf(); semana();
         if(args.length>0 && "--sin-bd".equals(args[0])) return;
         UsuarioRepository usuarios=Repositorios.usuarios(); VentaRepository ventas=Repositorios.ventas(); ReporteRepository reportes=Repositorios.reportes();
         ClienteRepository clientes=Repositorios.clientes(); ProductoRepository productos=Repositorios.productos();
@@ -113,6 +148,20 @@ public class PruebasReporte {
         exige(vacio.getPedidosPorEstado().size()==4,"Los cuatro estados deben aparecer aunque estén en cero"); igual(vacio.getTicketPromedio(),"0");
         Map<String,List<Object[]>> hojas=new LinkedHashMap<>(); hojas.put("Ventas",new ArrayList<>(ra.getVentas()));
         exige(libro(hojas).length>0,"No se pudo generar el Excel con datos reales");
+        ByteArrayOutputStream pdf=new ByteArrayOutputStream(); Pdf.escribir(pdf,"Prueba",hojas,500); exige(pdf.size()>0,"No se pudo generar el PDF con datos reales");
+        // Mejor vendedor de hoy: debe coincidir con los ingresos que el propio reporte calcula y nadie puede superarlo (las anuladas no cuentan).
+        MejorVendedor mejor=reportes.mejorVendedor(hoy,hoy);
+        exige(mejor!=null && mejor.getImporte().compareTo(new BigDecimal("35.40"))>=0,"Debe haber un mejor vendedor con al menos las ventas de B");
+        ReporteVentas rm=reportes.ventas(mejor.getIdUsuario(),hoy,hoy);
+        igual(rm.getIngresos(),mejor.getImporte().toPlainString()); exige(rm.getVentasEmitidas()==mejor.getVentas(),"Las ventas del mejor vendedor no coinciden con el reporte");
+        for(Usuario u:usuarios.listar("")) if(Set.of("ADMIN","DUENO","VENDEDOR").contains(u.getRol()))
+            exige(reportes.ventas(u.getIdUsuario(),hoy,hoy).getIngresos().compareTo(mejor.getImporte())<=0,"Otro vendedor supera al mejor vendedor: "+u.getUsuario());
+        exige(reportes.mejorVendedor(hoy.minusDays(3650),hoy.minusDays(3640))==null,"Un periodo sin ventas no debe tener mejor vendedor");
+        // Nueva venta con stock insuficiente: la solicitud queda aprobada para corregirla después, como avisa la pantalla.
+        Solped sinStock=pedido(cliente,producto,"1000",a.getIdUsuario(),true);
+        try { ventas.crearDesdeSolped(sinStock.getIdSolped(),a.getIdUsuario()); throw new AssertionError("Debió rechazar la venta sin stock"); } catch(IllegalArgumentException esperado) { }
+        exige("APROBADA".equals(Repositorios.solped().buscarPorId(sinStock.getIdSolped()).getEstado()),"La solicitud debe quedar aprobada tras el rechazo");
+        borrarPedido(sinStock);
         for(int v:new int[]{v1,v3}) ventas.anular(v);
         for(int v:new int[]{v1,v2,v3}) ventas.eliminar(v);
         for(Solped s:List.of(a1,a2,a3,b1)) borrarPedido(s);
