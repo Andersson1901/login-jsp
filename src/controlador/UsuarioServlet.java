@@ -51,10 +51,12 @@ public class UsuarioServlet extends HttpServlet {
                 u.setRol(Web.opcion(Web.requerido(request,"rol",10),"ADMIN","DUENO","VENDEDOR","CLIENTE"));
                 u.setNombreNegocio("DUENO".equals(u.getRol())?Web.requerido(request,"nombreNegocio",150):null);
                 u.setEstado(Web.opcion(Web.requerido(request,"estado",10),"ACTIVO","BLOQUEADO","INACTIVO"));
-                if(u.getIdUsuario()==0) { u.setClaveHash(Seguridad.generarHash(Web.clave(request))); usuarios.guardar(u); }
+                String actor=Web.usuarioSesion(request);
+                if(u.getIdUsuario()==0) { u.setUsuarioCreacion(actor); u.setClaveHash(Seguridad.generarHash(Web.clave(request))); usuarios.guardar(u); }
                 else {
                     if (u.getIdUsuario()==(Integer)request.getSession().getAttribute("idUsuario") && (!"ACTIVO".equals(u.getEstado()) || !"ADMIN".equals(u.getRol())))
                         throw new IllegalArgumentException("Conserva tu cuenta activa con rol ADMIN para no perder el acceso.");
+                    u.setUsuarioModificacion(actor);
                     usuarios.actualizar(u);
                     if (u.getIdUsuario()==(Integer)request.getSession().getAttribute("idUsuario")) {
                         request.getSession().setAttribute("usuario",u.getUsuario()); request.getSession().setAttribute("nombreUsuario",u.getNombres());
@@ -63,12 +65,13 @@ public class UsuarioServlet extends HttpServlet {
             } else {
                 int id=Web.id(request,"id");
                 if(usuarios.buscarPorId(id)==null) throw new IllegalArgumentException("El usuario no existe.");
+                String actor=Web.usuarioSesion(request);
                 switch(accion) {
                     case "eliminar":
                         if(id==(Integer)request.getSession().getAttribute("idUsuario")) throw new IllegalArgumentException("No puedes eliminar tu propia cuenta.");
                         usuarios.eliminar(id); break;
-                    case "desbloquear": usuarios.desbloquear(id); break;
-                    case "clave": usuarios.cambiarClave(id,Seguridad.generarHash(Web.clave(request))); break;
+                    case "desbloquear": usuarios.desbloquear(id, actor); break;
+                    case "clave": usuarios.cambiarClave(id,Seguridad.generarHash(Web.clave(request)), actor); break;
                     default: throw new IllegalArgumentException("Acción no válida.");
                 }
             }

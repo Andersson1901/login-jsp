@@ -1,7 +1,7 @@
 // Autor: Rodriguez Alvarado Andersson Eduardo
 package modelo;
 
-public class Usuario {
+public class Usuario extends Auditable {
     private int idUsuario;
     private String nombres;
     private String apellidos;
@@ -13,7 +13,6 @@ public class Usuario {
     private String rol;
     private String estado;
     private int intentosFallidos;
-    private java.sql.Timestamp fechaCreacion;
     private java.sql.Timestamp ultimoAcceso;
     private String tokenRecuperacion;
     private java.sql.Timestamp tokenExpira;
@@ -40,8 +39,6 @@ public class Usuario {
     public void setEstado(String estado) { this.estado = estado; }
     public int getIntentosFallidos() { return intentosFallidos; }
     public void setIntentosFallidos(int intentosFallidos) { this.intentosFallidos = intentosFallidos; }
-    public java.sql.Timestamp getFechaCreacion() { return fechaCreacion; }
-    public void setFechaCreacion(java.sql.Timestamp fechaCreacion) { this.fechaCreacion = fechaCreacion; }
     public java.sql.Timestamp getUltimoAcceso() { return ultimoAcceso; }
     public void setUltimoAcceso(java.sql.Timestamp ultimoAcceso) { this.ultimoAcceso = ultimoAcceso; }
     public String getTokenRecuperacion() { return tokenRecuperacion; }

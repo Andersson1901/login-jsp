@@ -8,4 +8,5 @@
 <div class="col-md-6"><label class="form-label" for="telefono">Teléfono</label><input class="form-control" type="text" id="telefono" name="telefono" maxlength="20" required value="<c:out value='${registro.telefono}'/>"></div>
 <div class="col-md-6"><label class="form-label" for="correo">Correo</label><input class="form-control" type="email" id="correo" name="correo" maxlength="150" required value="<c:out value='${registro.correo}'/>"></div>
 <div class="col-md-6"><label class="form-label" for="estado">Estado</label><select class="form-select" name="estado" id="estado"><option value="ACTIVO" ${registro.estado == 'ACTIVO' ? 'selected' : ''}>ACTIVO</option><option value="INACTIVO" ${registro.estado == 'INACTIVO' ? 'selected' : ''}>INACTIVO</option></select></div>
+<t:auditoria_form registro="${registro}"/>
 </div><div class="mt-4"><button class="btn btn-primary">Guardar</button> <a class="btn btn-outline-secondary" href="clientes">Cancelar</a></div></form></div></div><%@include file="pie.jspf"%>

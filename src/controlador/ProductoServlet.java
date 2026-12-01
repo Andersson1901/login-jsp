@@ -44,7 +44,7 @@ public class ProductoServlet extends HttpServlet {
                 entidad.setCodigo(Web.requerido(request,"codigo",30));
                 entidad.setNombre(Web.requerido(request,"nombre",150));
                 entidad.setDescripcion(Web.requerido(request,"descripcion",500));
-                entidad.setTipo(Web.opcion(Web.requerido(request,"tipo",20),"MERCADERIA","PRODUCTO","INSUMO","SERVICIO"));
+                entidad.setTipo(Web.opcion(Web.requerido(request,"tipo",20),"MERCADERIA","PRODUCTO"));
                 entidad.setCategoria(Web.requerido(request,"categoria",80));
                 entidad.setUnidadMedida(Web.requerido(request,"unidadMedida",20));
                 entidad.setPrecioCompra(Web.decimal(request,"precioCompra",2));
@@ -52,8 +52,9 @@ public class ProductoServlet extends HttpServlet {
                 entidad.setStock(Web.decimal(request,"stock",3));
                 entidad.setStockMinimo(Web.decimal(request,"stockMinimo",3));
                 entidad.setEstado(Web.opcion(Web.requerido(request,"estado",20),"ACTIVO","INACTIVO"));
-                if("SERVICIO".equals(entidad.getTipo())) { entidad.setStock(BigDecimal.ZERO); entidad.setStockMinimo(BigDecimal.ZERO); }
-                if(entidad.getIdProducto()==0) repositorio.guardar(entidad); else repositorio.actualizar(entidad);
+                String usuario=Web.usuarioSesion(request);
+                if(entidad.getIdProducto()==0) { entidad.setUsuarioCreacion(usuario); repositorio.guardar(entidad); }
+                else { entidad.setUsuarioModificacion(usuario); repositorio.actualizar(entidad); }
             } else throw new IllegalArgumentException("Acción no válida.");
             Web.mensaje(request,"Operación realizada correctamente.");
         } catch(IllegalArgumentException e) { Web.mensaje(request,e.getMessage()); }

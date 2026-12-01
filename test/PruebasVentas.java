@@ -10,6 +10,8 @@ import java.util.concurrent.*;
 public class PruebasVentas {
     static final ClienteRepository clientes=Repositorios.clientes();
     static final ProductoRepository productos=Repositorios.productos();
+    static final ServicioRepository servicios=Repositorios.servicios();
+    static final InsumoRepository insumos=Repositorios.insumos();
     static final SolpedRepository solicitudes=Repositorios.solped();
     static final VentaRepository ventas=Repositorios.ventas();
     static final ComprobanteRepository comprobantes=Repositorios.comprobantes();
@@ -31,10 +33,23 @@ public class PruebasVentas {
     static Producto producto(String codigo,String tipo,String stock,String precio) throws Exception {
         Producto p=new Producto(); p.setCodigo(codigo); p.setNombre(codigo); p.setDescripcion("Artículo creado por la prueba de ventas");
         p.setTipo(tipo); p.setCategoria("Pruebas"); p.setUnidadMedida("UND"); p.setPrecioCompra(BigDecimal.ZERO); p.setPrecioVenta(new BigDecimal(precio));
-        p.setStock(new BigDecimal(stock)); p.setStockMinimo(BigDecimal.ZERO); p.setEstado("ACTIVO"); productos.guardar(p); return p;
+        p.setStock(new BigDecimal(stock)); p.setStockMinimo(BigDecimal.ZERO); p.setEstado("ACTIVO"); p.setUsuarioCreacion("qa"); productos.guardar(p); return p;
+    }
+    static Servicio servicio(String codigo,String precio) throws Exception {
+        Servicio s=new Servicio(); s.setCodigo(codigo); s.setNombre(codigo); s.setDescripcion("Servicio creado por la prueba de ventas");
+        s.setCategoria("Pruebas"); s.setUnidadMedida("SERVICIO"); s.setPrecio(new BigDecimal(precio)); s.setDuracionEstimada("1 hora");
+        s.setEstado("ACTIVO"); s.setUsuarioCreacion("qa"); servicios.guardar(s); return s;
+    }
+    static Insumo insumo(String codigo,String stock,String precio) throws Exception {
+        Insumo i=new Insumo(); i.setCodigo(codigo); i.setNombre(codigo); i.setDescripcion("Insumo creado por la prueba");
+        i.setCategoria("Pruebas"); i.setUnidadMedida("METRO"); i.setPrecioCompra(new BigDecimal(precio));
+        i.setStock(new BigDecimal(stock)); i.setStockMinimo(BigDecimal.ZERO); i.setEstado("ACTIVO"); i.setUsuarioCreacion("qa"); insumos.guardar(i); return i;
     }
     static Detalle item(Producto p,String cantidad) {
         Detalle d=new Detalle(); d.setIdProducto(p.getIdProducto()); d.setCantidad(new BigDecimal(cantidad)); return d;
+    }
+    static Detalle item(Servicio s,String cantidad) {
+        Detalle d=new Detalle(); d.setIdServicio(s.getIdServicio()); d.setCantidad(new BigDecimal(cantidad)); return d;
     }
     static Solped pedido(Cliente c,Detalle... items) throws Exception {
         Solped s=new Solped(); s.setIdCliente(c.getIdCliente()); s.setIdUsuario(usuario); s.setObservacion("Prueba automática de transacciones");
@@ -54,8 +69,20 @@ public class PruebasVentas {
         usuario=Repositorios.usuarios().buscarPorUsuario("admin").getIdUsuario();
         String sufijo=String.format("%08d",Math.floorMod(System.nanoTime(),100000000));
         Cliente dni=cliente("DNI",sufijo,"Cliente QA "+sufijo),ruc=cliente("RUC","201"+sufijo,"Empresa QA "+sufijo);
-        Producto ropa=producto("QA-"+sufijo,"MERCADERIA","10","10"),servicio=producto("QS-"+sufijo,"SERVICIO","0","5"),sinStock=producto("Q0-"+sufijo,"INSUMO","0","2");
-        Solped s=pedido(dni,item(ropa,"2"),item(servicio,"1"));
+        Producto ropa=producto("QA-"+sufijo,"MERCADERIA","10","10"),sinStock=producto("Q0-"+sufijo,"PRODUCTO","0","2");
+        Servicio srv=servicio("QS-"+sufijo,"5");
+        Insumo ins=insumo("QI-"+sufijo,"20","3");
+        rechaza(() -> producto("QB-"+sufijo,"SERVICIO","0","5"));
+        rechaza(() -> producto("QC-"+sufijo,"INSUMO","5","5"));
+        exige(srv.getIdServicio()>0 && "qa".equals(servicios.buscarPorId(srv.getIdServicio()).getUsuarioCreacion()),"Auditoría de creación en servicio incorrecta");
+        srv.setDuracionEstimada("2 horas"); srv.setUsuarioModificacion("qa_editor"); servicios.actualizar(srv);
+        Servicio srvEditado=servicios.buscarPorId(srv.getIdServicio());
+        exige(srvEditado.getFechaModificacion()!=null && "qa_editor".equals(srvEditado.getUsuarioModificacion()),"Auditoría de modificación en servicio incorrecta");
+        exige(ins.getIdInsumo()>0 && "qa".equals(insumos.buscarPorId(ins.getIdInsumo()).getUsuarioCreacion()),"Auditoría de creación en insumo incorrecta");
+        ins.setStock(new BigDecimal("15")); ins.setUsuarioModificacion("qa_editor"); insumos.actualizar(ins);
+        Insumo insEditado=insumos.buscarPorId(ins.getIdInsumo());
+        exige(insEditado.getFechaModificacion()!=null && "qa_editor".equals(insEditado.getUsuarioModificacion()),"Auditoría de modificación en insumo incorrecta");
+        Solped s=pedido(dni,item(ropa,"2"),item(srv,"1"));
         rechaza(() -> ventas.crearDesdeSolped(s.getIdSolped(),usuario));
         solicitudes.cambiarEstado(s.getIdSolped(),"APROBADA");
         ExecutorService hilos=Executors.newFixedThreadPool(2);
@@ -68,10 +95,9 @@ public class PruebasVentas {
         exige(aciertos==1,"La SOLPED se convirtió más de una vez");
         final int id=idVenta;
         igual(productos.buscarPorId(ropa.getIdProducto()).getStock(),"8");
-        igual(productos.buscarPorId(servicio.getIdProducto()).getStock(),"0");
         exige("ATENDIDA".equals(solicitudes.buscarPorId(s.getIdSolped()).getEstado()),"SOLPED no atendida");
         Venta v=ventas.buscarPorId(id); igual(v.getSubtotal(),"25"); igual(v.getIgv(),"4.50"); igual(v.getTotal(),"29.50");
-        v.setDetalles(new ArrayList<>(List.of(item(ropa,"3"),item(servicio,"2")))); ventas.actualizar(v);
+        v.setDetalles(new ArrayList<>(List.of(item(ropa,"3"),item(srv,"2")))); ventas.actualizar(v);
         igual(productos.buscarPorId(ropa.getIdProducto()).getStock(),"7"); igual(ventas.buscarPorId(id).getTotal(),"47.20");
         v.setDetalles(new ArrayList<>(List.of(item(ropa,"999")))); rechaza(() -> ventas.actualizar(v));
         igual(productos.buscarPorId(ropa.getIdProducto()).getStock(),"7"); igual(ventas.buscarPorId(id).getTotal(),"47.20");
@@ -118,8 +144,9 @@ public class PruebasVentas {
         for(int creado:ids) { ventas.anular(creado); ventas.eliminar(creado); }
         borrarPedido(a); borrarPedido(z);
         igual(productos.buscarPorId(ropa.getIdProducto()).getStock(),"10");
-        productos.eliminar(ropa.getIdProducto()); productos.eliminar(servicio.getIdProducto()); productos.eliminar(sinStock.getIdProducto());
+        productos.eliminar(ropa.getIdProducto()); productos.eliminar(sinStock.getIdProducto());
+        servicios.eliminar(srv.getIdServicio()); insumos.eliminar(ins.getIdInsumo());
         clientes.eliminar(dni.getIdCliente()); clientes.eliminar(ruc.getIdCliente());
-        System.out.println("Ventas: CRUD, IGV, servicios, RUC, unicidad, stock, rollback y concurrencia correctos; registros de prueba eliminados.");
+        System.out.println("Ventas, servicios, insumos y auditoría: CRUD, IGV, RUC, unicidad, stock, rollback y concurrencia correctos; registros de prueba eliminados.");
     }
 }

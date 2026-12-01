@@ -11,9 +11,11 @@ public class GuiaRepositoryJDBC implements GuiaRepository {
     private GuiaRemision mapear(ResultSet r) throws SQLException {
         GuiaRemision g=new GuiaRemision(); g.setIdGuia(r.getInt("id_guia")); g.setSerie(r.getString("serie")); g.setNumero(r.getInt("numero"));
         g.setIdVenta(r.getInt("id_venta")); g.setNroVenta(r.getString("nro_venta")); g.setFechaTraslado(r.getDate("fecha_traslado"));
-        g.setPuntoPartida(r.getString("punto_partida")); g.setPuntoLlegada(r.getString("punto_llegada")); g.setEstado(r.getString("estado")); return g;
+        g.setPuntoPartida(r.getString("punto_partida")); g.setPuntoLlegada(r.getString("punto_llegada")); g.setEstado(r.getString("estado"));
+        AuditoriaJDBC.mapear(r, g);
+        return g;
     }
-    private static final Map<String,String> COLUMNAS=Paginador.columnas("serie","g.serie","venta","v.nro_venta","fecha","g.fecha_traslado","partida","g.punto_partida","llegada","g.punto_llegada","estado","g.estado");
+    private static final Map<String,String> COLUMNAS=Paginador.columnas("serie","g.serie","venta","v.nro_venta","fecha","g.fecha_traslado","partida","g.punto_partida","llegada","g.punto_llegada","estado","g.estado","creacion","g.fecha_creacion","modificacion","g.fecha_modificacion");
     @Override public Pagina<GuiaRemision> buscar(Consulta consulta) throws SQLException {
         return new Paginador(CONSULTA,COLUMNAS,"g.id_guia DESC","g.id_guia").buscar(consulta,this::mapear);
     }
@@ -45,8 +47,8 @@ public class GuiaRepositoryJDBC implements GuiaRepository {
                 p.setInt(1,v.getIdVenta()); try(ResultSet r=p.executeQuery()) { if(!r.next()) throw new IllegalArgumentException("Emite el comprobante antes de crear la guía."); }
             }
             g.setNumero(OperacionVentaJDBC.siguiente(c,"T001"));
-            try(PreparedStatement p=c.prepareStatement("INSERT INTO guia_remision(serie,numero,id_venta,fecha_traslado,punto_partida,punto_llegada,estado) VALUES('T001',?,?,?,?,?,?)",Statement.RETURN_GENERATED_KEYS)) {
-                p.setInt(1,g.getNumero()); p.setInt(2,g.getIdVenta()); p.setDate(3,g.getFechaTraslado()); p.setString(4,g.getPuntoPartida()); p.setString(5,g.getPuntoLlegada()); p.setString(6,g.getEstado());
+            try(PreparedStatement p=c.prepareStatement("INSERT INTO guia_remision(serie,numero,id_venta,fecha_traslado,punto_partida,punto_llegada,estado,usuario_creacion) VALUES('T001',?,?,?,?,?,?,?)",Statement.RETURN_GENERATED_KEYS)) {
+                p.setInt(1,g.getNumero()); p.setInt(2,g.getIdVenta()); p.setDate(3,g.getFechaTraslado()); p.setString(4,g.getPuntoPartida()); p.setString(5,g.getPuntoLlegada()); p.setString(6,g.getEstado()); p.setString(7,AuditoriaJDBC.usuario(g.getUsuarioCreacion()));
                 p.executeUpdate(); g.setIdGuia(OperacionVentaJDBC.generado(p));
             }
             return null;
@@ -58,8 +60,8 @@ public class GuiaRepositoryJDBC implements GuiaRepository {
             GuiaRemision anterior=buscar(c,"id_guia",g.getIdGuia(),false);
             if(anterior==null) throw new IllegalArgumentException("La guía no existe.");
             VentaRepositoryJDBC.exigirEmitida(c,anterior.getIdVenta());
-            try(PreparedStatement p=c.prepareStatement("UPDATE guia_remision SET fecha_traslado=?,punto_partida=?,punto_llegada=?,estado=? WHERE id_guia=?")) {
-                p.setDate(1,g.getFechaTraslado()); p.setString(2,g.getPuntoPartida()); p.setString(3,g.getPuntoLlegada()); p.setString(4,g.getEstado()); p.setInt(5,g.getIdGuia());
+            try(PreparedStatement p=c.prepareStatement("UPDATE guia_remision SET fecha_traslado=?,punto_partida=?,punto_llegada=?,estado=?,fecha_modificacion=CURRENT_TIMESTAMP,usuario_modificacion=? WHERE id_guia=?")) {
+                p.setDate(1,g.getFechaTraslado()); p.setString(2,g.getPuntoPartida()); p.setString(3,g.getPuntoLlegada()); p.setString(4,g.getEstado()); p.setString(5,AuditoriaJDBC.usuario(g.getUsuarioModificacion())); p.setInt(6,g.getIdGuia());
                 if(p.executeUpdate()==0) throw new IllegalArgumentException("La guía ya no existe.");
             }
             return null;

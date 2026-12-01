@@ -50,4 +50,9 @@ public final class Web {
     public static void mensaje(HttpServletRequest request, String mensaje) {
         request.getSession().setAttribute("mensaje", mensaje);
     }
+    public static String usuarioSesion(HttpServletRequest request) {
+        javax.servlet.http.HttpSession sesion = request.getSession(false);
+        Object u = sesion == null ? null : sesion.getAttribute("usuario");
+        return u == null || u.toString().isBlank() ? "SISTEMA" : u.toString().trim();
+    }
 }

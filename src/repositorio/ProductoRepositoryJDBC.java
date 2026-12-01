@@ -22,9 +22,10 @@ public class ProductoRepositoryJDBC implements ProductoRepository {
         entidad.setStock(r.getBigDecimal("stock"));
         entidad.setStockMinimo(r.getBigDecimal("stock_minimo"));
         entidad.setEstado(r.getString("estado"));
+        AuditoriaJDBC.mapear(r, entidad);
         return entidad;
     }
-    private static final Map<String,String> COLUMNAS=Paginador.columnas("codigo","codigo","nombre","nombre","tipo","tipo","categoria","categoria","precio","precio_venta","stock","stock","estado","estado");
+    private static final Map<String,String> COLUMNAS=Paginador.columnas("codigo","codigo","nombre","nombre","tipo","tipo","categoria","categoria","precio","precio_venta","stock","stock","estado","estado","creacion","fecha_creacion","modificacion","fecha_modificacion");
     private static final Map<String,String> COLUMNAS_CATALOGO=Paginador.columnas("codigo","codigo","nombre","nombre","categoria","categoria");
     @Override public Pagina<Producto> buscar(Consulta consulta) throws SQLException {
         return new Paginador("SELECT * FROM productos",COLUMNAS,"id_producto","id_producto").general("codigo","nombre","categoria").buscar(consulta,this::mapear);
@@ -70,14 +71,14 @@ public class ProductoRepositoryJDBC implements ProductoRepository {
         p.setString(11,entidad.getEstado());
     }
     @Override public void guardar(Producto entidad) throws SQLException {
-        try(Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("INSERT INTO productos(codigo,nombre,descripcion,tipo,categoria,unidad_medida,precio_compra,precio_venta,stock,stock_minimo,estado) VALUES(?,?,?,?,?,?,?,?,?,?,?)",Statement.RETURN_GENERATED_KEYS)) {
-            parametros(p,entidad); p.executeUpdate();
+        try(Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("INSERT INTO productos(codigo,nombre,descripcion,tipo,categoria,unidad_medida,precio_compra,precio_venta,stock,stock_minimo,estado,usuario_creacion) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",Statement.RETURN_GENERATED_KEYS)) {
+            parametros(p,entidad); p.setString(12,AuditoriaJDBC.usuario(entidad.getUsuarioCreacion())); p.executeUpdate();
             try(ResultSet r=p.getGeneratedKeys()) { if(r.next()) entidad.setIdProducto(r.getInt(1)); }
         }
     }
     @Override public void actualizar(Producto entidad) throws SQLException {
-        try(Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("UPDATE productos SET codigo=?,nombre=?,descripcion=?,tipo=?,categoria=?,unidad_medida=?,precio_compra=?,precio_venta=?,stock=?,stock_minimo=?,estado=? WHERE id_producto=? AND (tipo=? OR NOT EXISTS(SELECT 1 FROM solped_detalle WHERE id_producto=productos.id_producto))")) {
-            parametros(p,entidad); p.setInt(12,entidad.getIdProducto()); p.setString(13,entidad.getTipo());
+        try(Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("UPDATE productos SET codigo=?,nombre=?,descripcion=?,tipo=?,categoria=?,unidad_medida=?,precio_compra=?,precio_venta=?,stock=?,stock_minimo=?,estado=?,fecha_modificacion=CURRENT_TIMESTAMP,usuario_modificacion=? WHERE id_producto=? AND (tipo=? OR NOT EXISTS(SELECT 1 FROM solped_detalle WHERE id_producto=productos.id_producto))")) {
+            parametros(p,entidad); p.setString(12,AuditoriaJDBC.usuario(entidad.getUsuarioModificacion())); p.setInt(13,entidad.getIdProducto()); p.setString(14,entidad.getTipo());
             if(p.executeUpdate()==0) throw new IllegalArgumentException("El registro ya no existe o su tipo está vinculado a pedidos. Crea otro producto para cambiar de tipo.");
         }
     }

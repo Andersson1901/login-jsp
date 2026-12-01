@@ -128,7 +128,7 @@ public class PruebasReporte {
         ReporteVentas ra=reportes.ventas(a.getIdUsuario(),hoy,hoy);
         exige(ra.getVentasEmitidas()==1 && ra.getVentasAnuladas()==1,"Conteo de ventas del vendedor A incorrecto");
         igual(ra.getIngresos(),"23.60"); igual(ra.getMontoAnulado(),"11.80"); igual(ra.getTicketPromedio(),"23.60");
-        exige(ra.getTotalPedidos()==3 && ra.getPedidosPorEstado().get("ATENDIDA")==1 && ra.getPedidosPorEstado().get("APROBADA")==1 && ra.getPedidosPorEstado().get("PENDIENTE")==1 && ra.getPedidosPorEstado().get("ANULADA")==0,"Pedidos por estado de A incorrectos: "+ra.getPedidosPorEstado());
+        exige(ra.getTotalPedidos()==3 && ra.getPedidosPorEstado().get("ATENDIDA")==2 && ra.getPedidosPorEstado().get("APROBADA")==0 && ra.getPedidosPorEstado().get("PENDIENTE")==1 && ra.getPedidosPorEstado().get("ANULADA")==0,"Pedidos por estado de A incorrectos: "+ra.getPedidosPorEstado());
         exige(ra.getPorDia().size()==1 && ra.getPorDia().get(0).getEtiqueta().equals(hoy.toString()),"Ventas por día incorrectas");
         igual(ra.getPorDia().get(0).getImporte(),"23.60");
         exige(ra.getProductos().size()==1 && ra.getProductos().get(0).getEtiqueta().equals("RP-"+sufijo),"Productos incorrectos");

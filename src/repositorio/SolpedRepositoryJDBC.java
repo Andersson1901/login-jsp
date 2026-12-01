@@ -13,9 +13,11 @@ public class SolpedRepositoryJDBC implements SolpedRepository {
     private Solped mapear(ResultSet r) throws SQLException {
         Solped s=new Solped(); s.setIdSolped(r.getInt("id_solped")); s.setNroSolped(r.getString("nro_solped"));
         s.setIdCliente(r.getInt("id_cliente")); s.setCliente(r.getString("cliente")); s.setFecha(r.getTimestamp("fecha"));
-        s.setEstado(r.getString("estado")); s.setObservacion(r.getString("observacion")); s.setIdUsuario(r.getInt("id_usuario")); return s;
+        s.setEstado(r.getString("estado")); s.setObservacion(r.getString("observacion")); s.setIdUsuario(r.getInt("id_usuario"));
+        AuditoriaJDBC.mapear(r, s);
+        return s;
     }
-    private static final Map<String,String> COLUMNAS=Paginador.columnas("numero","s.nro_solped","cliente","c.nombres_razon_social","fecha","s.fecha","estado","s.estado");
+    private static final Map<String,String> COLUMNAS=Paginador.columnas("numero","s.nro_solped","cliente","c.nombres_razon_social","fecha","s.fecha","estado","s.estado","creacion","s.fecha_creacion","modificacion","s.fecha_modificacion");
     @Override public Pagina<Solped> buscar(Consulta consulta) throws SQLException {
         return new Paginador(CONSULTA,COLUMNAS,"s.id_solped DESC","s.id_solped").buscar(consulta,this::mapear);
     }
@@ -41,8 +43,8 @@ public class SolpedRepositoryJDBC implements SolpedRepository {
             OperacionVentaJDBC.clienteActivo(c,s.getIdCliente());
             OperacionVentaJDBC.preparar(c,s.getDetalles());
             s.setNroSolped(String.format("SP-%06d",OperacionVentaJDBC.siguiente(c,"SP")));
-            try(PreparedStatement p=c.prepareStatement("INSERT INTO solped(nro_solped,id_cliente,observacion,id_usuario) VALUES(?,?,?,?)",Statement.RETURN_GENERATED_KEYS)) {
-                p.setString(1,s.getNroSolped()); p.setInt(2,s.getIdCliente()); p.setString(3,s.getObservacion()); p.setInt(4,s.getIdUsuario());
+            try(PreparedStatement p=c.prepareStatement("INSERT INTO solped(nro_solped,id_cliente,observacion,id_usuario,usuario_creacion) VALUES(?,?,?,?,?)",Statement.RETURN_GENERATED_KEYS)) {
+                p.setString(1,s.getNroSolped()); p.setInt(2,s.getIdCliente()); p.setString(3,s.getObservacion()); p.setInt(4,s.getIdUsuario()); p.setString(5,AuditoriaJDBC.usuario(s.getUsuarioCreacion()));
                 p.executeUpdate(); s.setIdSolped(OperacionVentaJDBC.generado(p));
             }
             OperacionVentaJDBC.guardarDetalles(c,false,s.getIdSolped(),s.getDetalles()); return null;
@@ -53,14 +55,15 @@ public class SolpedRepositoryJDBC implements SolpedRepository {
             Solped actual=buscar(c,s.getIdSolped(),true);
             if(actual==null || !"PENDIENTE".equals(actual.getEstado())) throw new IllegalArgumentException("Solo se editan SOLPED pendientes.");
             OperacionVentaJDBC.clienteActivo(c,s.getIdCliente()); OperacionVentaJDBC.preparar(c,s.getDetalles());
-            try(PreparedStatement p=c.prepareStatement("UPDATE solped SET id_cliente=?,observacion=? WHERE id_solped=?")) {
-                p.setInt(1,s.getIdCliente()); p.setString(2,s.getObservacion()); p.setInt(3,s.getIdSolped()); p.executeUpdate();
+            try(PreparedStatement p=c.prepareStatement("UPDATE solped SET id_cliente=?,observacion=?,fecha_modificacion=CURRENT_TIMESTAMP,usuario_modificacion=? WHERE id_solped=?")) {
+                p.setInt(1,s.getIdCliente()); p.setString(2,s.getObservacion()); p.setString(3,AuditoriaJDBC.usuario(s.getUsuarioModificacion())); p.setInt(4,s.getIdSolped()); p.executeUpdate();
             }
             OperacionVentaJDBC.borrarDetalles(c,false,s.getIdSolped());
             OperacionVentaJDBC.guardarDetalles(c,false,s.getIdSolped(),s.getDetalles()); return null;
         });
     }
-    @Override public void cambiarEstado(Integer id,String estado) throws SQLException {
+    @Override public void cambiarEstado(Integer id,String estado) throws SQLException { cambiarEstado(id, estado, "SISTEMA"); }
+    @Override public void cambiarEstado(Integer id,String estado,String usuarioModificacion) throws SQLException {
         if(!Set.of("PENDIENTE","APROBADA","ANULADA").contains(estado)) throw new IllegalArgumentException("Estado no válido.");
         OperacionVentaJDBC.transaccion(c -> {
             Solped actual=buscar(c,id,true);
@@ -69,7 +72,7 @@ public class SolpedRepositoryJDBC implements SolpedRepository {
                 OperacionVentaJDBC.clienteActivo(c,actual.getIdCliente());
                 if(actual.getDetalles().isEmpty()) throw new IllegalArgumentException("La SOLPED no tiene detalle.");
             }
-            try(PreparedStatement p=c.prepareStatement("UPDATE solped SET estado=? WHERE id_solped=?")) { p.setString(1,estado); p.setInt(2,id); p.executeUpdate(); }
+            try(PreparedStatement p=c.prepareStatement("UPDATE solped SET estado=?,fecha_modificacion=CURRENT_TIMESTAMP,usuario_modificacion=? WHERE id_solped=?")) { p.setString(1,estado); p.setString(2,AuditoriaJDBC.usuario(usuarioModificacion)); p.setInt(3,id); p.executeUpdate(); }
             return null;
         });
     }

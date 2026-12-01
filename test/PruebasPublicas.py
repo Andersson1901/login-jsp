@@ -67,7 +67,7 @@ try:
     anon=Navegador()
     for ruta in ('registro_comprador.jsp','registro_tienda.jsp','solicitud_vendedor.jsp','recuperar.jsp','catalogo','catalogo.jsp'):
         estado,_,html=anon.pedir(ruta); assert estado==200 and 'ModaExpress' in html,ruta
-    for ruta in ('usuarios','clientes','proveedores','productos','ventas','solped','guias','comprobantes','resumen'):
+    for ruta in ('usuarios','clientes','proveedores','productos','servicios','insumos','ventas','solped','guias','comprobantes','resumen'):
         assert anon.pedir(ruta)[1].endswith('login.jsp'),ruta
     assert anon.pedir('catalogo',{'accion':'eliminar','id':'1'})[0]==405
     assert anon.pedir('registro',registro('COMPRADOR',0))[0]==403
@@ -96,7 +96,7 @@ try:
     assert sql("SELECT CONCAT(rol,':',estado) FROM usuarios WHERE usuario='"+nombres[3]+"'")=='CLIENTE:ACTIVO'
     cliente=clientes[0]
     assert cliente.pedir('bienvenido.jsp')[1].endswith('catalogo')
-    for ruta in ('clientes','proveedores','productos','ventas','solped','guias','comprobantes','resumen'):
+    for ruta in ('clientes','proveedores','productos','servicios','insumos','ventas','solped','guias','comprobantes','resumen'):
         assert cliente.pedir(ruta)[0]==403,ruta
     html=cliente.pedir('catalogo')[2]
     assert cliente.pedir('productos',dict(accion='eliminar',id=1,csrf=token(html)))[0]==403

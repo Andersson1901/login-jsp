@@ -45,6 +45,7 @@ public class RegistroServlet extends HttpServlet {
             u.setUsuario(Web.requerido(request,"usuario",50));
             if("DUENO".equals(u.getRol())) u.setNombreNegocio(Web.requerido(request,"nombreNegocio",150));
             u.setClaveHash(Seguridad.generarHash(Web.clave(request)));
+            u.setUsuarioCreacion(u.getUsuario());
             usuarios.guardar(u);
             response.sendRedirect(request.getContextPath()+"/login.jsp?registro=1");
             return;

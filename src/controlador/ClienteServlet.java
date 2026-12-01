@@ -51,7 +51,9 @@ public class ClienteServlet extends HttpServlet {
                 int longitud="DNI".equals(entidad.getTipoDocumento())?8:11;
                 if(!entidad.getNroDocumento().matches("[0-9]{"+longitud+"}")) throw new IllegalArgumentException("El documento debe tener "+longitud+" dígitos.");
                 Web.correo(entidad.getCorreo());
-                if(entidad.getIdCliente()==0) repositorio.guardar(entidad); else repositorio.actualizar(entidad);
+                String usuario=Web.usuarioSesion(request);
+                if(entidad.getIdCliente()==0) { entidad.setUsuarioCreacion(usuario); repositorio.guardar(entidad); }
+                else { entidad.setUsuarioModificacion(usuario); repositorio.actualizar(entidad); }
             } else throw new IllegalArgumentException("Acción no válida.");
             Web.mensaje(request,"Operación realizada correctamente.");
         } catch(IllegalArgumentException e) { Web.mensaje(request,e.getMessage()); }

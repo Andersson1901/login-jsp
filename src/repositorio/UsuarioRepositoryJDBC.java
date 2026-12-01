@@ -11,7 +11,7 @@ import java.sql.*;
 import java.util.*;
 
 public class UsuarioRepositoryJDBC implements UsuarioRepository {
-    private static final Map<String,String> COLUMNAS=Paginador.columnas("usuario","usuario","nombre","CONCAT(nombres,' ',apellidos)","dni","dni","correo","correo","rol","rol","estado","estado");
+    private static final Map<String,String> COLUMNAS=Paginador.columnas("usuario","usuario","nombre","CONCAT(nombres,' ',apellidos)","dni","dni","correo","correo","rol","rol","estado","estado","creacion","fecha_creacion","modificacion","fecha_modificacion");
     @Override public Pagina<Usuario> buscar(Consulta consulta) throws SQLException {
         return new Paginador("SELECT * FROM usuarios",COLUMNAS,"id_usuario","id_usuario").general("usuario","nombres","apellidos","dni").buscar(consulta,this::mapear);
     }
@@ -28,8 +28,9 @@ public class UsuarioRepositoryJDBC implements UsuarioRepository {
         u.setApellidos(r.getString("apellidos")); u.setDni(r.getString("dni")); u.setCorreo(r.getString("correo"));
         u.setNombreNegocio(r.getString("nombre_negocio"));
         u.setUsuario(r.getString("usuario")); u.setRol(r.getString("rol")); u.setEstado(r.getString("estado"));
-        u.setIntentosFallidos(r.getInt("intentos_fallidos")); u.setFechaCreacion(r.getTimestamp("fecha_creacion"));
+        u.setIntentosFallidos(r.getInt("intentos_fallidos"));
         u.setUltimoAcceso(r.getTimestamp("ultimo_acceso"));
+        AuditoriaJDBC.mapear(r, u);
         return u;
     }
 
@@ -52,14 +53,14 @@ public class UsuarioRepositoryJDBC implements UsuarioRepository {
         p.setString(4,u.getCorreo()); p.setString(5,u.getUsuario()); p.setString(6,u.getRol()); p.setString(7,u.getEstado()); p.setString(8,u.getNombreNegocio());
     }
     public void guardar(Usuario u) throws SQLException {
-        try (Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("INSERT INTO usuarios(nombres,apellidos,dni,correo,usuario,rol,estado,nombre_negocio,clave_hash) VALUES(?,?,?,?,?,?,?,?,?)", Statement.RETURN_GENERATED_KEYS)) {
-            parametros(p,u); p.setString(9,u.getClaveHash()); p.executeUpdate();
+        try (Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("INSERT INTO usuarios(nombres,apellidos,dni,correo,usuario,rol,estado,nombre_negocio,clave_hash,usuario_creacion) VALUES(?,?,?,?,?,?,?,?,?,?)", Statement.RETURN_GENERATED_KEYS)) {
+            parametros(p,u); p.setString(9,u.getClaveHash()); p.setString(10,AuditoriaJDBC.usuario(u.getUsuarioCreacion())); p.executeUpdate();
             try (ResultSet r=p.getGeneratedKeys()) { if(r.next()) u.setIdUsuario(r.getInt(1)); }
         }
     }
     public void actualizar(Usuario u) throws SQLException {
-        try (Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("UPDATE usuarios SET nombres=?,apellidos=?,dni=?,correo=?,usuario=?,rol=?,estado=?,nombre_negocio=?,intentos_fallidos=CASE WHEN ?='ACTIVO' THEN 0 ELSE intentos_fallidos END WHERE id_usuario=?")) {
-            parametros(p,u); p.setString(9,u.getEstado()); p.setInt(10,u.getIdUsuario());
+        try (Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("UPDATE usuarios SET nombres=?,apellidos=?,dni=?,correo=?,usuario=?,rol=?,estado=?,nombre_negocio=?,intentos_fallidos=CASE WHEN ?='ACTIVO' THEN 0 ELSE intentos_fallidos END,fecha_modificacion=CURRENT_TIMESTAMP,usuario_modificacion=? WHERE id_usuario=?")) {
+            parametros(p,u); p.setString(9,u.getEstado()); p.setString(10,AuditoriaJDBC.usuario(u.getUsuarioModificacion())); p.setInt(11,u.getIdUsuario());
             if(p.executeUpdate()==0) throw new IllegalArgumentException("El usuario ya no existe.");
         }
     }
@@ -68,14 +69,16 @@ public class UsuarioRepositoryJDBC implements UsuarioRepository {
             p.setInt(1,id); p.executeUpdate();
         }
     }
-    public void desbloquear(Integer id) throws SQLException {
-        try (Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("UPDATE usuarios SET estado='ACTIVO',intentos_fallidos=0 WHERE id_usuario=?")) {
-            p.setInt(1,id); p.executeUpdate();
+    public void desbloquear(Integer id) throws SQLException { desbloquear(id, "SISTEMA"); }
+    @Override public void desbloquear(Integer id, String usuarioModificacion) throws SQLException {
+        try (Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("UPDATE usuarios SET estado='ACTIVO',intentos_fallidos=0,fecha_modificacion=CURRENT_TIMESTAMP,usuario_modificacion=? WHERE id_usuario=?")) {
+            p.setString(1,AuditoriaJDBC.usuario(usuarioModificacion)); p.setInt(2,id); p.executeUpdate();
         }
     }
-    public void cambiarClave(Integer id, String hash) throws SQLException {
-        try (Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("UPDATE usuarios SET clave_hash=?,token_recuperacion=NULL,token_expira=NULL WHERE id_usuario=?")) {
-            p.setString(1,hash); p.setInt(2,id); p.executeUpdate();
+    public void cambiarClave(Integer id, String hash) throws SQLException { cambiarClave(id, hash, "SISTEMA"); }
+    @Override public void cambiarClave(Integer id, String hash, String usuarioModificacion) throws SQLException {
+        try (Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("UPDATE usuarios SET clave_hash=?,token_recuperacion=NULL,token_expira=NULL,fecha_modificacion=CURRENT_TIMESTAMP,usuario_modificacion=? WHERE id_usuario=?")) {
+            p.setString(1,hash); p.setString(2,AuditoriaJDBC.usuario(usuarioModificacion)); p.setInt(3,id); p.executeUpdate();
         }
     }
     @Override public void simularRecuperacion(String correo) throws SQLException {

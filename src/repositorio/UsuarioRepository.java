@@ -13,7 +13,9 @@ public interface UsuarioRepository extends Repository<Usuario, Integer> {
     Pagina<Usuario> buscar(Consulta consulta) throws SQLException;
     Usuario buscarPorUsuario(String usuario) throws SQLException;
     void desbloquear(Integer id) throws SQLException;
+    default void desbloquear(Integer id, String usuarioModificacion) throws SQLException { desbloquear(id); }
     void cambiarClave(Integer id, String hash) throws SQLException;
+    default void cambiarClave(Integer id, String hash, String usuarioModificacion) throws SQLException { cambiarClave(id, hash); }
     void simularRecuperacion(String correo) throws SQLException;
     ResultadoAcceso autenticar(String nombre, String clave) throws SQLException;
 }

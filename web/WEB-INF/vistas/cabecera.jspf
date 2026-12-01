@@ -20,7 +20,7 @@
 <c:if test="${sessionScope.rol == 'ADMIN'}"><a class="nav-link" href="${pageContext.request.contextPath}/usuarios">Usuarios</a></c:if>
 <c:if test="${sessionScope.rol == 'DUENO'}"><a class="nav-link" href="${pageContext.request.contextPath}/notificaciones">Notificaciones</a></c:if>
 <a class="nav-link" href="${pageContext.request.contextPath}/clientes">Clientes</a><a class="nav-link" href="${pageContext.request.contextPath}/proveedores">Proveedores</a>
-<a class="nav-link" href="${pageContext.request.contextPath}/productos">Productos</a><a class="nav-link" href="${pageContext.request.contextPath}/ventas">Ventas</a>
+<a class="nav-link" href="${pageContext.request.contextPath}/productos">Productos</a><a class="nav-link" href="${pageContext.request.contextPath}/insumos">Insumos</a><a class="nav-link" href="${pageContext.request.contextPath}/servicios">Servicios</a><a class="nav-link" href="${pageContext.request.contextPath}/ventas">Ventas</a>
 </div></div><div class="sb-sidenav-footer">Sesión: <c:out value="${sessionScope.usuario}"/><br><small><c:out value="${sessionScope.rol}"/></small></div></nav></div>
 <div id="layoutSidenav_content"><main><div class="container-fluid px-4 pt-4">
 <c:if test="${not empty sessionScope.mensaje}"><div class="alert alert-info" role="status"><c:out value="${sessionScope.mensaje}"/></div><c:remove var="mensaje" scope="session"/></c:if>

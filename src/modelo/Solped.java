@@ -3,7 +3,7 @@ package modelo;
 import java.math.BigDecimal;
 import java.util.*;
 
-public class Solped {
+public class Solped extends Auditable {
     private int idSolped;
     private String nroSolped;
     private int idCliente;

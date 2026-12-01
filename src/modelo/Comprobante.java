@@ -3,7 +3,7 @@ package modelo;
 import java.math.BigDecimal;
 import java.util.*;
 
-public class Comprobante {
+public class Comprobante extends Auditable {
     private int idComprobante;
     private String tipo;
     private String serie;

@@ -18,9 +18,10 @@ public class ClienteRepositoryJDBC implements ClienteRepository {
         entidad.setTelefono(r.getString("telefono"));
         entidad.setCorreo(r.getString("correo"));
         entidad.setEstado(r.getString("estado"));
+        AuditoriaJDBC.mapear(r, entidad);
         return entidad;
     }
-    private static final Map<String,String> COLUMNAS=Paginador.columnas("numero","nro_documento","nombres","nombres_razon_social","telefono","telefono","correo","correo","estado","estado");
+    private static final Map<String,String> COLUMNAS=Paginador.columnas("numero","nro_documento","nombres","nombres_razon_social","telefono","telefono","correo","correo","estado","estado","creacion","fecha_creacion","modificacion","fecha_modificacion");
     @Override public Pagina<Cliente> buscar(Consulta consulta) throws SQLException {
         return new Paginador("SELECT * FROM clientes",COLUMNAS,"id_cliente","id_cliente").general("nro_documento","nombres_razon_social").buscar(consulta,this::mapear);
     }
@@ -48,14 +49,14 @@ public class ClienteRepositoryJDBC implements ClienteRepository {
         p.setString(7,entidad.getEstado());
     }
     @Override public void guardar(Cliente entidad) throws SQLException {
-        try(Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("INSERT INTO clientes(tipo_documento,nro_documento,nombres_razon_social,direccion,telefono,correo,estado) VALUES(?,?,?,?,?,?,?)",Statement.RETURN_GENERATED_KEYS)) {
-            parametros(p,entidad); p.executeUpdate();
+        try(Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("INSERT INTO clientes(tipo_documento,nro_documento,nombres_razon_social,direccion,telefono,correo,estado,usuario_creacion) VALUES(?,?,?,?,?,?,?,?)",Statement.RETURN_GENERATED_KEYS)) {
+            parametros(p,entidad); p.setString(8,AuditoriaJDBC.usuario(entidad.getUsuarioCreacion())); p.executeUpdate();
             try(ResultSet r=p.getGeneratedKeys()) { if(r.next()) entidad.setIdCliente(r.getInt(1)); }
         }
     }
     @Override public void actualizar(Cliente entidad) throws SQLException {
-        try(Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("UPDATE clientes SET tipo_documento=?,nro_documento=?,nombres_razon_social=?,direccion=?,telefono=?,correo=?,estado=? WHERE id_cliente=?")) {
-            parametros(p,entidad); p.setInt(8,entidad.getIdCliente());
+        try(Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("UPDATE clientes SET tipo_documento=?,nro_documento=?,nombres_razon_social=?,direccion=?,telefono=?,correo=?,estado=?,fecha_modificacion=CURRENT_TIMESTAMP,usuario_modificacion=? WHERE id_cliente=?")) {
+            parametros(p,entidad); p.setString(8,AuditoriaJDBC.usuario(entidad.getUsuarioModificacion())); p.setInt(9,entidad.getIdCliente());
             if(p.executeUpdate()==0) throw new IllegalArgumentException("El registro ya no existe.");
         }
     }

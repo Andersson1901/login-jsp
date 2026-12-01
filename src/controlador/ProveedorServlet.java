@@ -50,7 +50,9 @@ public class ProveedorServlet extends HttpServlet {
                 entidad.setEstado(Web.opcion(Web.requerido(request,"estado",20),"ACTIVO","INACTIVO"));
                 if(!entidad.getRuc().matches("[0-9]{11}")) throw new IllegalArgumentException("El RUC debe tener 11 dígitos.");
                 Web.correo(entidad.getCorreo());
-                if(entidad.getIdProveedor()==0) repositorio.guardar(entidad); else repositorio.actualizar(entidad);
+                String usuario=Web.usuarioSesion(request);
+                if(entidad.getIdProveedor()==0) { entidad.setUsuarioCreacion(usuario); repositorio.guardar(entidad); }
+                else { entidad.setUsuarioModificacion(usuario); repositorio.actualizar(entidad); }
             } else throw new IllegalArgumentException("Acción no válida.");
             Web.mensaje(request,"Operación realizada correctamente.");
         } catch(IllegalArgumentException e) { Web.mensaje(request,e.getMessage()); }

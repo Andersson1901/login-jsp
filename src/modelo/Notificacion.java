@@ -2,7 +2,7 @@
 package modelo;
 import java.math.BigDecimal;
 
-public class Notificacion {
+public class Notificacion extends Auditable {
     private int idNotificacion;
     private int idUsuario;
     private int idVenta;

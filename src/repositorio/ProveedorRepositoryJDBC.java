@@ -18,9 +18,10 @@ public class ProveedorRepositoryJDBC implements ProveedorRepository {
         entidad.setCorreo(r.getString("correo"));
         entidad.setDireccion(r.getString("direccion"));
         entidad.setEstado(r.getString("estado"));
+        AuditoriaJDBC.mapear(r, entidad);
         return entidad;
     }
-    private static final Map<String,String> COLUMNAS=Paginador.columnas("ruc","ruc","razon","razon_social","contacto","contacto","telefono","telefono","estado","estado");
+    private static final Map<String,String> COLUMNAS=Paginador.columnas("ruc","ruc","razon","razon_social","contacto","contacto","telefono","telefono","estado","estado","creacion","fecha_creacion","modificacion","fecha_modificacion");
     @Override public Pagina<Proveedor> buscar(Consulta consulta) throws SQLException {
         return new Paginador("SELECT * FROM proveedores",COLUMNAS,"id_proveedor","id_proveedor").general("ruc","razon_social").buscar(consulta,this::mapear);
     }
@@ -48,14 +49,14 @@ public class ProveedorRepositoryJDBC implements ProveedorRepository {
         p.setString(7,entidad.getEstado());
     }
     @Override public void guardar(Proveedor entidad) throws SQLException {
-        try(Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("INSERT INTO proveedores(ruc,razon_social,contacto,telefono,correo,direccion,estado) VALUES(?,?,?,?,?,?,?)",Statement.RETURN_GENERATED_KEYS)) {
-            parametros(p,entidad); p.executeUpdate();
+        try(Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("INSERT INTO proveedores(ruc,razon_social,contacto,telefono,correo,direccion,estado,usuario_creacion) VALUES(?,?,?,?,?,?,?,?)",Statement.RETURN_GENERATED_KEYS)) {
+            parametros(p,entidad); p.setString(8,AuditoriaJDBC.usuario(entidad.getUsuarioCreacion())); p.executeUpdate();
             try(ResultSet r=p.getGeneratedKeys()) { if(r.next()) entidad.setIdProveedor(r.getInt(1)); }
         }
     }
     @Override public void actualizar(Proveedor entidad) throws SQLException {
-        try(Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("UPDATE proveedores SET ruc=?,razon_social=?,contacto=?,telefono=?,correo=?,direccion=?,estado=? WHERE id_proveedor=?")) {
-            parametros(p,entidad); p.setInt(8,entidad.getIdProveedor());
+        try(Connection c=ConexionBD.getInstancia().getConexion(); PreparedStatement p=c.prepareStatement("UPDATE proveedores SET ruc=?,razon_social=?,contacto=?,telefono=?,correo=?,direccion=?,estado=?,fecha_modificacion=CURRENT_TIMESTAMP,usuario_modificacion=? WHERE id_proveedor=?")) {
+            parametros(p,entidad); p.setString(8,AuditoriaJDBC.usuario(entidad.getUsuarioModificacion())); p.setInt(9,entidad.getIdProveedor());
             if(p.executeUpdate()==0) throw new IllegalArgumentException("El registro ya no existe.");
         }
     }

@@ -3,7 +3,7 @@ package modelo;
 
 import java.math.BigDecimal;
 
-public class Proveedor {
+public class Proveedor extends Auditable {
     private int idProveedor;
     private String ruc;
     private String razonSocial;

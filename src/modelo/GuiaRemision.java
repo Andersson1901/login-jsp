@@ -3,7 +3,7 @@ package modelo;
 import java.math.BigDecimal;
 import java.util.*;
 
-public class GuiaRemision {
+public class GuiaRemision extends Auditable {
     private int idGuia;
     private String serie;
     private int numero;

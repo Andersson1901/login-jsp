@@ -11,9 +11,11 @@ public class ComprobanteRepositoryJDBC implements ComprobanteRepository {
     private Comprobante mapear(ResultSet r) throws SQLException {
         Comprobante d=new Comprobante(); d.setIdComprobante(r.getInt("id_comprobante")); d.setTipo(r.getString("tipo"));
         d.setSerie(r.getString("serie")); d.setNumero(r.getInt("numero")); d.setIdVenta(r.getInt("id_venta"));
-        d.setNroVenta(r.getString("nro_venta")); d.setFechaEmision(r.getTimestamp("fecha_emision")); d.setTotal(r.getBigDecimal("total")); return d;
+        d.setNroVenta(r.getString("nro_venta")); d.setFechaEmision(r.getTimestamp("fecha_emision")); d.setTotal(r.getBigDecimal("total"));
+        AuditoriaJDBC.mapear(r, d);
+        return d;
     }
-    private static final Map<String,String> COLUMNAS=Paginador.columnas("serie","d.serie","tipo","d.tipo","venta","v.nro_venta","fecha","d.fecha_emision","total","d.total");
+    private static final Map<String,String> COLUMNAS=Paginador.columnas("serie","d.serie","tipo","d.tipo","venta","v.nro_venta","fecha","d.fecha_emision","total","d.total","creacion","d.fecha_creacion","modificacion","d.fecha_modificacion");
     @Override public Pagina<Comprobante> buscar(Consulta consulta) throws SQLException {
         return new Paginador(CONSULTA,COLUMNAS,"d.id_comprobante DESC","d.id_comprobante").buscar(consulta,this::mapear);
     }
@@ -47,8 +49,8 @@ public class ComprobanteRepositoryJDBC implements ComprobanteRepository {
         OperacionVentaJDBC.transaccion(c -> {
             Venta venta=VentaRepositoryJDBC.exigirEmitida(c,d.getIdVenta());
             d.setSerie(serie(d,venta)); d.setNumero(OperacionVentaJDBC.siguiente(c,d.getSerie()));
-            try(PreparedStatement p=c.prepareStatement("INSERT INTO comprobante(tipo,serie,numero,id_venta,total) VALUES(?,?,?,?,?)",Statement.RETURN_GENERATED_KEYS)) {
-                p.setString(1,d.getTipo()); p.setString(2,d.getSerie()); p.setInt(3,d.getNumero()); p.setInt(4,d.getIdVenta()); p.setBigDecimal(5,venta.getTotal());
+            try(PreparedStatement p=c.prepareStatement("INSERT INTO comprobante(tipo,serie,numero,id_venta,total,usuario_creacion) VALUES(?,?,?,?,?,?)",Statement.RETURN_GENERATED_KEYS)) {
+                p.setString(1,d.getTipo()); p.setString(2,d.getSerie()); p.setInt(3,d.getNumero()); p.setInt(4,d.getIdVenta()); p.setBigDecimal(5,venta.getTotal()); p.setString(6,AuditoriaJDBC.usuario(d.getUsuarioCreacion()));
                 p.executeUpdate(); d.setIdComprobante(OperacionVentaJDBC.generado(p));
             }
             return null;
@@ -63,8 +65,8 @@ public class ComprobanteRepositoryJDBC implements ComprobanteRepository {
             if(anterior==null) throw new IllegalArgumentException("El comprobante ya no existe.");
             String serie=serie(d,venta);
             int numero=serie.equals(anterior.getSerie())?anterior.getNumero():OperacionVentaJDBC.siguiente(c,serie);
-            try(PreparedStatement p=c.prepareStatement("UPDATE comprobante SET tipo=?,serie=?,numero=? WHERE id_comprobante=?")) {
-                p.setString(1,d.getTipo()); p.setString(2,serie); p.setInt(3,numero); p.setInt(4,d.getIdComprobante());
+            try(PreparedStatement p=c.prepareStatement("UPDATE comprobante SET tipo=?,serie=?,numero=?,fecha_modificacion=CURRENT_TIMESTAMP,usuario_modificacion=? WHERE id_comprobante=?")) {
+                p.setString(1,d.getTipo()); p.setString(2,serie); p.setInt(3,numero); p.setString(4,AuditoriaJDBC.usuario(d.getUsuarioModificacion())); p.setInt(5,d.getIdComprobante());
                 if(p.executeUpdate()==0) throw new IllegalArgumentException("El comprobante ya no existe.");
             }
             return null;
